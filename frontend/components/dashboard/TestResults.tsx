@@ -43,7 +43,7 @@ export function TestResults({ results, retryHref }: { results: Loaded<Results>; 
         One run on the {r.split} split: {r.questions ?? "?"} questions ({r.specific ?? "?"} specific for Recall@5, {r.broad ?? "?"} broad
         for Recall@20). Weights were frozen on the dev split before it ran. Under each value: the difference to config {r.baseline} and its
         95 % interval ({r.bootstrap}). <span className="text-teal">Teal</span> and <span className="text-danger">red</span> mark
-        intervals that exclude 0. Latency is the SQL only, p50 / p95.
+        intervals that exclude 0. Latency is the retrieval call (SQL plus any fusion in Python), without embedding the question, p50 / p95.
       </p>
       <div className="relative overflow-x-auto rounded-[var(--radius-control)] border border-line">
         <table className="w-full border-collapse text-sm">
