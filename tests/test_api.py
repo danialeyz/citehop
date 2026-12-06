@@ -148,17 +148,18 @@ def test_papers_search_logs_a_keyed_hash_never_the_query(client, state, papers, 
     assert not [p for sql, p in rows if "search_log" in sql]
 
 
-def test_papers_keyword_config_never_loads_the_embedder(client, papers):
+@pytest.mark.parametrize("config", ["A", "M"])
+def test_papers_keyword_config_never_loads_the_embedder(client, papers, config):
     def boom():
-        raise AssertionError("embedder loaded for config A")
+        raise AssertionError(f"embedder loaded for config {config}")
 
     main.app.dependency_overrides[main.get_embedder] = lambda: boom
-    r = client.post("/api/v1/papers/search", json={"query": "x", "config": "A"})
+    r = client.post("/api/v1/papers/search", json={"query": "x", "config": config})
     assert r.status_code == 200 and r.json()["timings"]["embedding_ms"] is None
 
 
 @pytest.mark.parametrize("body", [
-    {"query": "x", "config": "Z"}, {"query": "x", "config": "M"}, {"query": "   "},
+    {"query": "x", "config": "Z"}, {"query": "x", "config": "Q"}, {"query": "   "},
     {"query": "x", "k": 0}, {"query": "x", "k": 101}, {"query": "x", "sql": "DROP"},
 ])
 def test_papers_search_rejects_bad_input(client, papers, body):
@@ -626,3 +627,14 @@ def test_results_broken_files_are_malformed_not_missing(client, tmp_path, monkey
     write_results(manifest)
     (manifest / "litsearch" / "t1" / "manifest.json").write_text("[]")
     assert is_malformed(manifest)
+
+
+def test_rerank_without_the_model_is_a_clean_503(client, monkeypatch):
+    from citehop import paper_search
+
+    def no_model(*args, **kwargs):
+        raise paper_search.EmbedderUnavailable("no ml extra")
+
+    monkeypatch.setattr(paper_search, "search", no_model)
+    r = client.post("/api/v1/papers/search", json={"query": "x", "config": "R"})
+    assert r.status_code == 503 and r.json()["error"] == "reranker_unavailable"

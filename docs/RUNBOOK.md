@@ -28,6 +28,10 @@ with `DB_HOST`/`DB_PORT` pointing at the prod db.
 Settings live in `.env` (see `.env.example`): `API_DB_PASS`, `SEARCH_LOG_KEY`,
 `API_STATEMENT_SECONDS`, `CITEHOP_DOMAIN`, `CITEHOP_VERSION`.
 
+After a fresh data load, build the BM25 postings once: `make load-bm25` (about 15 s). Backups
+include them. The API image bakes in both pinned models (BGE and the config R reranker); set
+`CITEHOP_WARM_RERANKER=1` to load the reranker at startup.
+
 ## Backups and the restore drill (#36)
 
 ```bash
