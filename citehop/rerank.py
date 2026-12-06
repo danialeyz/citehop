@@ -5,7 +5,8 @@ question and a paper's title and abstract together and returns one relevance sco
 slower than comparing two stored vectors, so it only reorders the top POOL papers of config N.
 
 Weights download to the Hugging Face cache on first use (about 1.1 GB, safetensors only).
-A pair longer than MAX_TOKENS keeps the whole question and cuts the end of the abstract.
+A pair longer than MAX_TOKENS is cut from the longer side first: in practice the end of the
+abstract, and the question too only if it alone is very long (the API allows 1,000 characters).
 On a GPU (CITEHOP_RERANK_DEVICE=mps or cuda) the model runs in half precision.
 """
 
@@ -17,6 +18,10 @@ MODEL_ID = "BAAI/bge-reranker-base"
 MODEL_REVISION = "2cfc18c9415c912f9d8155881c133215df768a70"  # Hugging Face commit, 2024-06-24
 MAX_TOKENS = 512
 BATCH = 16
+
+
+class RerankError(RuntimeError):
+    """The model ran but returned unusable scores (not a problem with the request)."""
 
 
 def device_from_env() -> str:
@@ -56,11 +61,11 @@ class Reranker:
         for start in range(0, len(passages), BATCH):
             chunk = passages[start:start + BATCH]
             batch = self.tokenizer([query] * len(chunk), chunk, padding=True,
-                                   truncation="only_second", max_length=MAX_TOKENS,
+                                   truncation="longest_first", max_length=MAX_TOKENS,
                                    return_tensors="pt").to(self.device)
             with self.torch.inference_mode():
                 logits = self.model(**batch).logits.view(-1).float().cpu()
             if not bool(self.torch.isfinite(logits).all()):
-                raise ValueError("reranker output is not finite")
+                raise RerankError("reranker output is not finite")
             out.extend(logits.tolist())
         return out

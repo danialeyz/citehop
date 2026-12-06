@@ -45,6 +45,7 @@ from citehop.api.schemas import (
     TitleFilter,
 )
 from citehop.health import service_status
+from citehop.rerank import RerankError
 
 log = logging.getLogger("citehop.api")
 
@@ -148,6 +149,9 @@ def run_paper_search(db, embedder, query: str, config: str, k: int):
         except paper_search.EmbedderUnavailable as exc:
             raise ApiError(503, "reranker_unavailable",
                            "Config R needs the reranking model (ml extra).") from exc
+        except RerankError as exc:
+            raise ApiError(500, "reranker_failed",
+                           "The reranking model returned unusable scores.") from exc
         seeds = [h.corpusid for h in hits if {"kw", "vec"} & set(h.found_via)]
         paths = papers.citation_paths(conn, seeds,
                                       [h.corpusid for h in hits if "cite" in h.found_via])

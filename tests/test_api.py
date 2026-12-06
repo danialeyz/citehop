@@ -638,3 +638,38 @@ def test_rerank_without_the_model_is_a_clean_503(client, monkeypatch):
     monkeypatch.setattr(paper_search, "search", no_model)
     r = client.post("/api/v1/papers/search", json={"query": "x", "config": "R"})
     assert r.status_code == 503 and r.json()["error"] == "reranker_unavailable"
+
+
+def test_rerank_inference_failure_is_a_500_not_a_422(client, monkeypatch):
+    from citehop import paper_search
+    from citehop.rerank import RerankError
+
+    def bad_scores(*args, **kwargs):
+        raise RerankError("reranker output is not finite")
+
+    monkeypatch.setattr(paper_search, "search", bad_scores)
+    r = client.post("/api/v1/papers/search", json={"query": "x", "config": "R"})
+    assert r.status_code == 500 and r.json()["error"] == "reranker_failed"
+
+
+def test_reranker_loads_once_when_first_requests_overlap(monkeypatch):
+    import threading
+    import time
+
+    from citehop import paper_search, rerank
+
+    built = []
+
+    class Slow:
+        def __init__(self):
+            built.append(1)
+            time.sleep(0.05)
+
+    monkeypatch.setattr(rerank, "Reranker", Slow)
+    monkeypatch.setattr(paper_search, "_reranker", None)
+    threads = [threading.Thread(target=paper_search.default_reranker) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(built) == 1

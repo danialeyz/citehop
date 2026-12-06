@@ -3,7 +3,8 @@
     python -m citehop.load_bm25
 
 Writes into bm25_postings_next, then swaps it in with one RENAME TABLE, so search never sees
-a half-built index. Safe to rerun: a rebuild gives the same rows.
+a half-built index. A named lock keeps two builds on one database from sharing the staging
+table; the second one stops. Safe to rerun: a rebuild gives the same rows.
 """
 
 import time
@@ -11,13 +12,30 @@ import time
 from citehop import bm25, db
 
 INSERT_SQL = "INSERT INTO bm25_postings_next (term, corpusid, w) VALUES (?, ?, ?)"
+LOCK_NAME = "citehop_bm25_build"
 META_SQL = ("REPLACE INTO bm25_meta (id, n_docs, n_terms, avg_len, k1, b) "
             "VALUES (1, ?, ?, ?, ?, ?)")
 
 
+class BuildRunning(RuntimeError):
+    pass
+
+
 def build(connection, batch=20000, log=print):
-    started = time.perf_counter()
     cursor = connection.cursor()
+    cursor.execute("SELECT GET_LOCK(?, 0)", (LOCK_NAME,))
+    if cursor.fetchone()[0] != 1:
+        raise BuildRunning("another BM25 build is running on this database")
+    try:
+        return _build(connection, cursor, batch, log)
+    finally:
+        cursor.execute("SELECT RELEASE_LOCK(?)", (LOCK_NAME,))
+        cursor.fetchall()
+        cursor.close()
+
+
+def _build(connection, cursor, batch, log):
+    started = time.perf_counter()
     cursor.execute("SELECT corpusid, title, abstract FROM papers")
     rows, stats = bm25.postings(cursor.fetchall())
     log(f"{stats['n_docs']} papers, {stats['n_terms']} terms, {len(rows)} postings")
@@ -35,7 +53,6 @@ def build(connection, batch=20000, log=print):
     cursor.execute("ANALYZE TABLE bm25_postings")
     cursor.fetchall()
     connection.commit()
-    cursor.close()
     log(f"bm25_postings rebuilt in {time.perf_counter() - started:.0f} s")
     return {**stats, "postings": len(rows)}
 

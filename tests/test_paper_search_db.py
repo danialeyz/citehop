@@ -265,6 +265,21 @@ def test_bm25_loader_is_safe_to_rerun(conn):
     assert cur.fetchone()[0] == len(PAPERS)
 
 
+def test_bm25_builds_never_overlap(conn):
+    from citehop.db import connect
+    from citehop.load_bm25 import LOCK_NAME, BuildRunning, build
+
+    with connect(database=os.getenv("CITEHOP_TEST_DB_NAME"), timeout=60) as other:
+        cur = other.cursor()
+        cur.execute("SELECT GET_LOCK(?, 0)", (LOCK_NAME,))
+        assert cur.fetchone()[0] == 1
+        with pytest.raises(BuildRunning):
+            build(conn, log=lambda *_: None)
+        cur.execute("SELECT RELEASE_LOCK(?)", (LOCK_NAME,))
+        cur.fetchall()
+    assert build(conn, log=lambda *_: None)["n_docs"] == len(PAPERS)
+
+
 def test_fused_bm25_matches_python_rrf(conn):
     for query in ("contrastive", "contrastive embeddings survey", "networks"):
         kw = [h.corpusid for h in ps.bm25(query, ps.DEPTH, connection=conn)]

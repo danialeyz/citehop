@@ -127,18 +127,20 @@ def default_embed_query():
 
 _reranker = None
 _rerank_lock = threading.Lock()  # one model, one inference at a time
+_reranker_load_lock = threading.Lock()  # one load, even when the first R requests overlap
 
 
 def default_reranker():
     """The pinned cross-encoder (citehop/rerank.py), loaded once per process."""
     global _reranker
-    if _reranker is None:
-        try:
-            from citehop.rerank import Reranker
+    with _reranker_load_lock:
+        if _reranker is None:
+            try:
+                from citehop.rerank import Reranker
 
-            _reranker = Reranker()
-        except (ImportError, OSError) as exc:  # no ml extra, or the weights are not cached
-            raise EmbedderUnavailable(f"the reranking model is unavailable: {exc}") from exc
+                _reranker = Reranker()
+            except (ImportError, OSError) as exc:  # no ml extra, or the weights are not cached
+                raise EmbedderUnavailable(f"the reranking model is unavailable: {exc}") from exc
     return _reranker
 
 

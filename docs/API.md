@@ -30,7 +30,7 @@ paths are only logged.
 | 404 | `not_found`, `unknown_papers`, `run_not_found` | No such paper or node, a paper id sent to `/papers/answer` is unknown, or no such run. |
 | 422 | `invalid_request` | Semantically invalid input. |
 | 429 | `generation_busy` | One answer is already being generated. Not queued or retried. |
-| 500 | `malformed_run`, `internal_error` | Unreadable saved run, or an unexpected server error. |
+| 500 | `malformed_run`, `reranker_failed`, `internal_error` | Unreadable saved run, the config R model returned unusable scores, or an unexpected server error. |
 | 503 | `mariadb_unavailable`, `embedder_unavailable`, `reranker_unavailable` | Database down, the ml extra is missing, or the config R model is not installed. |
 | 504 | `query_timeout` | A query ran longer than `API_STATEMENT_SECONDS`. |
 
